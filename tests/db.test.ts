@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { db } from ".";
+import { db } from "../src/db";
 
 describe("db", () => {
   it("is connected to a database", async () => {
