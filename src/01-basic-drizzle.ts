@@ -38,7 +38,10 @@ export async function getUserById(id: number) {
 }
 
 // 4. Update user
-export async function updateUser(id: number, data: Partial<Omit<NewUser, "id">>) {
+export async function updateUser(
+  id: number,
+  data: Partial<Omit<NewUser, "id">>,
+) {
   const [updatedUser] = await db
     .update(usersTable)
     .set(data)
@@ -46,6 +49,7 @@ export async function updateUser(id: number, data: Partial<Omit<NewUser, "id">>)
     .returning();
   return updatedUser ?? null;
 }
+s;
 
 // 5. Delete user
 export async function deleteUser(id: number): Promise<User> {
