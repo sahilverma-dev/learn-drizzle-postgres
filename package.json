@@ -12,11 +12,15 @@
   "devDependencies": {
     "@types/bun": "latest",
     "@types/pg": "^8.23.1",
+    "@typescript-eslint/eslint-plugin": "^8.68.0",
+    "@typescript-eslint/parser": "^8.68.0",
     "drizzle-kit": "^1.0.0-rc.4",
+    "eslint": "^10.9.1",
+    "eslint-plugin-drizzle": "^0.2.3",
     "tsx": "^4.23.12"
   },
   "peerDependencies": {
-    "typescript": "^7"
+    "typescript": "5.8.2"
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
