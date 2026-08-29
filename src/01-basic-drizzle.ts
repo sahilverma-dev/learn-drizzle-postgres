@@ -1,58 +1,71 @@
-// Basic drizzle CURD
+// Basic drizzle CRUD
 
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { usersTable } from "./db/schema";
 
-// insert/create new user
-// const [newUser] = await db
-//   .insert(usersTable)
-//   .values({
-//     age: 69,
-//     email: "fake@mail.com",
-//     name: "New User",
-//   })
-//   .returning(); // this will return newly created record
+export type NewUser = typeof usersTable.$inferInsert;
+export type User = typeof usersTable.$inferSelect;
 
-// console.log(newUser);
+// 1. Create user
+export async function createUser(data: NewUser): Promise<User> {
+  const [newUser] = await db.insert(usersTable).values(data).returning();
+  if (!newUser) {
+    throw new Error("Failed to create user");
+  }
+  return newUser;
+}
 
-// select all users from
-// const users = await db.select().from(usersTable); // empty select will use * to select attributes from the table which is not recommended
-// console.log(users);
-// const users = await db
-//   .select({
-//     id: usersTable.id,
-//     name: usersTable.name,
-//   })
-//   .from(usersTable); // use this instead
-// console.log(users);
+// 2. Select users
+export async function getUsers() {
+  return await db
+    .select({
+      id: usersTable.id,
+      name: usersTable.name,
+      email: usersTable.email,
+      age: usersTable.age,
+    })
+    .from(usersTable);
+}
 
-// update the user
-// const [updatedUser] = await db
-//   .update(usersTable)
-//   .set({
-//     name: "Name updated",
-//   })
-//   .where(eq(usersTable.id, 2))
-//   .returning();
+// 3. Select user by id
+export async function getUserById(id: number) {
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, id));
+  return user ?? null;
+}
 
-// console.log(updatedUser);
+// 4. Update user
+export async function updateUser(id: number, data: Partial<Omit<NewUser, "id">>) {
+  const [updatedUser] = await db
+    .update(usersTable)
+    .set(data)
+    .where(eq(usersTable.id, id))
+    .returning();
+  return updatedUser ?? null;
+}
 
-// delete the user
-try {
-  const userId = 1;
+// 5. Delete user
+export async function deleteUser(id: number): Promise<User> {
   const [userExists] = await db
     .select()
     .from(usersTable)
-    .where(eq(usersTable.id, userId));
+    .where(eq(usersTable.id, id));
 
-  if (!userExists) throw Error("User doesn't exists");
+  if (!userExists) {
+    throw new Error("User doesn't exists");
+  }
+
   const [deletedUser] = await db
     .delete(usersTable)
-    .where(eq(usersTable.id, userId))
+    .where(eq(usersTable.id, id))
     .returning();
 
-  console.log("User deleted", deletedUser);
-} catch (error) {
-  console.log("Error while deleting the user");
+  if (!deletedUser) {
+    throw new Error("Failed to delete user");
+  }
+
+  return deletedUser;
 }
