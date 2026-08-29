@@ -86,7 +86,7 @@ export async function seedData() {
         lastName: faker.person.lastName(),
         email: faker.internet.email().toLowerCase(),
         role: faker.helpers.arrayElement(["guest", "user", "admin"] as const),
-      }))
+      })),
     )
     .returning();
 
@@ -100,7 +100,7 @@ export async function seedData() {
         email: faker.internet.email().toLowerCase(),
         role: "user" as const,
         invitee: faker.helpers.arrayElement(initialUsers).id,
-      }))
+      })),
     )
     .returning();
 
@@ -113,20 +113,18 @@ export async function seedData() {
       Array.from({ length: 8 }).map(() => ({
         title: faker.lorem.sentence(),
         ownerId: faker.helpers.arrayElement(allUsers).id,
-      }))
+      })),
     )
     .returning();
 
   // 4. Insert Comments
-  await db
-    .insert(comments)
-    .values(
-      Array.from({ length: 15 }).map(() => ({
-        text: faker.lorem.sentence(),
-        postId: faker.helpers.arrayElement(createdPosts).id,
-        ownerId: faker.helpers.arrayElement(allUsers).id,
-      }))
-    );
+  await db.insert(comments).values(
+    Array.from({ length: 15 }).map(() => ({
+      text: faker.lorem.sentence(),
+      postId: faker.helpers.arrayElement(createdPosts).id,
+      ownerId: faker.helpers.arrayElement(allUsers).id,
+    })),
+  );
 }
 ```
 
@@ -159,12 +157,13 @@ const postsWithComments = await db
 When `defineRelations` is registered on the client instance, `db.query` unlocks nested object fetching (`with`).
 
 #### Fetching Users with Nested Posts and Comments
+
 ```ts
 const usersData = await db.query.users.findMany({
   with: {
     posts: true,
     comments: true,
-    invitedBy: true,    // Self-reference: User who invited them
+    invitedBy: true, // Self-reference: User who invited them
     invitedUsers: true, // Users invited by them
   },
   limit: 5,
@@ -172,6 +171,7 @@ const usersData = await db.query.users.findMany({
 ```
 
 #### Multi-level Nested Queries (Posts -> Comments -> Author)
+
 ```ts
 const postsWithDetails = await db.query.posts.findMany({
   with: {
@@ -188,10 +188,15 @@ const postsWithDetails = await db.query.posts.findMany({
 
 ---
 
+## Reference Docs:
+
+https://orm.drizzle.team/docs/relations
+
+---
+
 ## Key Takeaways
 
 1. **`defineRelations`**: Decouples relationships from individual table definitions into a central schema builder, standard in modern Drizzle.
 2. **Relational Query Builder (`db.query`)**: Simplifies fetching nested relational payloads without manually joining tables and restructuring flat arrays.
 3. **ORM-like Syntax Recommendation**: It is recommended to use the ORM-like relational syntax (`db.query`) because it easily yields structured, nested objects when querying related entities, whereas manual SQL-like `joins` can produce duplicate row data or require heavy alias handling to structure.
 4. **Flexible Seeding**: `@faker-js/faker` generates mock data for one-to-one, one-to-many, and self-referential table configurations cleanly.
-

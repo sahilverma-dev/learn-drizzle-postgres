@@ -1,94 +1,80 @@
-import {
-  check,
-  foreignKey,
-  index,
-  primaryKey,
-  unique,
-  uniqueIndex,
-} from "drizzle-orm/pg-core";
-import { gte, sql } from "drizzle-orm";
-import { pgEnum, snakeCase } from "drizzle-orm/pg-core";
-import * as t from "drizzle-orm/pg-core";
+import { faker } from "@faker-js/faker";
+import { eq } from "drizzle-orm";
+import { db } from "./db";
+import { categories, products, productTags } from "./db/schema";
 
-// ==========================================
-// 1. Column Constraints: Default, Not Null, Unique, Primary Key
-// https://orm.drizzle.team/docs/indexes-constraints
-// ==========================================
+async function main() {
+  console.log("⚡ Executing 04-indexes-constraints database operations...\n");
 
-export const statusEnum = pgEnum("status", ["pending", "active", "archived"]);
-
-export const categories = snakeCase.table("categories", {
-  // Primary Key (column-level)
-  id: t.integer().primaryKey().generatedAlwaysAsIdentity(),
-
-  // Default constraint (static default & dynamic default)
-  name: t.varchar({ length: 100 }).notNull(),
-  slug: t.varchar({ length: 120 }).notNull().unique(), // Unique constraint (column-level)
-  status: statusEnum().default("active").notNull(), // Default constraint
-  createdAt: t.timestamp().defaultNow().notNull(), // Dynamic Default constraint
-});
-
-// ==========================================
-// 2. Table-level Constraints: Composite Primary Key, Check, Foreign Key, Unique, Indexes
-// ==========================================
-
-export const products = snakeCase.table(
-  "products",
-  {
-    id: t.integer().primaryKey().generatedAlwaysAsIdentity(),
-    sku: t.varchar({ length: 50 }).notNull(),
-    title: t.varchar({ length: 255 }).notNull(),
-    price: t.integer().notNull(), // Price in cents
-    stockQuantity: t.integer().default(0).notNull(),
-    categoryId: t.integer().notNull(),
-  },
-  (table) => [
-    // Unique constraint (table-level multi-column or single column)
-    unique("sku_unique_idx").on(table.sku),
-
-    // Check constraint
-    check("price_positive_chk", gte(table.price, 0)),
-    check("stock_non_negative_chk", sql`${table.stockQuantity} >= 0`),
-
-    // Foreign key constraint (explicit table-level foreign key)
-    foreignKey({
-      columns: [table.categoryId],
-      foreignColumns: [categories.id],
-      name: "fk_products_category",
+  // 1. Insert Category (Testing Defaults & Unique constraints)
+  console.log("--- 1. Testing Default & Unique Constraints on Categories ---");
+  const categorySlug =
+    faker.helpers.slugify(faker.commerce.department().toLowerCase()) +
+    "-" +
+    Date.now();
+  const [createdCategory] = await db
+    .insert(categories)
+    .values({
+      name: faker.commerce.department(),
+      slug: categorySlug,
     })
-      .onDelete("cascade")
-      .onUpdate("cascade"),
+    .returning();
 
-    // Single-column & Multi-column Indexes / Unique Indexes
-    index("title_idx").on(table.title),
-    uniqueIndex("category_sku_idx").on(table.categoryId, table.sku),
-  ],
-);
+  console.log("Created category (default status='active'):", createdCategory);
 
-// ==========================================
-// 3. Composite Primary Key Table Example
-// https://orm.drizzle.team/docs/indexes-constraints#composite-primary-key
-// ==========================================
+  if (!createdCategory) {
+    throw new Error("Failed to create category");
+  }
 
-export const productTags = snakeCase.table(
-  "product_tags",
-  {
-    productId: t
-      .integer()
-      .notNull()
-      .references(() => products.id, { onDelete: "cascade" }),
-    tag: t.varchar({ length: 50 }).notNull(),
-  },
-  (table) => [
-    // Composite Primary Key (table-level)
-    primaryKey({
-      columns: [table.productId, table.tag],
-      name: "product_tags_pk",
-    }),
+  // 2. Insert Product (Testing Foreign Key, Check, & Unique constraints)
+  console.log(
+    "\n--- 2. Testing Foreign Key & Check Constraints on Products ---",
+  );
+  const sku = `SKU-${faker.string.alphanumeric(8).toUpperCase()}`;
+  const [createdProduct] = await db
+    .insert(products)
+    .values({
+      title: faker.commerce.productName(),
+      sku,
+      price: parseInt(faker.commerce.price({ min: 100, max: 9999 })), // Price in cents
+      stockQuantity: 50,
+      categoryId: createdCategory.id,
+    })
+    .returning();
 
-    // Index on tag field
-    index("tag_idx").on(table.tag),
-  ],
-);
+  console.log("Created product with FK categoryId:", createdProduct);
 
-console.log("✅ Indexes & Constraints schema file defined successfully!");
+  if (!createdProduct) {
+    throw new Error("Failed to create product");
+  }
+
+  // 3. Insert Product Tags (Testing Composite Primary Key)
+  console.log("\n--- 3. Testing Composite Primary Key on Product Tags ---");
+  const tagsData = ["electronics", "featured", "sale"].map((tag) => ({
+    productId: createdProduct.id,
+    tag,
+  }));
+
+  const insertedTags = await db
+    .insert(productTags)
+    .values(tagsData)
+    .returning();
+
+  console.log("Created composite PK tags:", insertedTags);
+
+  // 4. Query using Indexes
+  console.log("\n--- 4. Querying Product Tags & Category Products ---");
+  const productWithTags = await db
+    .select({
+      productTitle: products.title,
+      productSku: products.sku,
+      tag: productTags.tag,
+    })
+    .from(products)
+    .innerJoin(productTags, eq(products.id, productTags.productId))
+    .where(eq(products.id, createdProduct.id));
+
+  console.log("Indexed query result:", productWithTags);
+}
+
+await main().catch(console.error);
