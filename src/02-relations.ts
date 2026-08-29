@@ -4,7 +4,14 @@
 import { faker } from "@faker-js/faker";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
-import { comments, posts, users } from "./db/schema";
+import {
+  categories,
+  comments,
+  posts,
+  products,
+  productTags,
+  users,
+} from "./db/schema";
 
 async function seedData() {
   console.log("🌱 Seeding dummy data with Faker JS...");
@@ -57,6 +64,34 @@ async function seedData() {
 
   await db.insert(comments).values(commentsData);
 
+  // 4. Create Category, Product, & Product Tags (Many-to-Many setup)
+  const [category] = await db
+    .insert(categories)
+    .values({
+      name: faker.commerce.department(),
+      slug: `cat-${Date.now()}`,
+    })
+    .returning();
+
+  if (category) {
+    const [product] = await db
+      .insert(products)
+      .values({
+        title: faker.commerce.productName(),
+        sku: `SKU-REL-${faker.string.alphanumeric(6).toUpperCase()}`,
+        price: 2999,
+        categoryId: category.id,
+      })
+      .returning();
+
+    if (product) {
+      await db.insert(productTags).values([
+        { productId: product.id, tag: "new-arrival" },
+        { productId: product.id, tag: "trending" },
+      ]);
+    }
+  }
+
   console.log("✅ Data seeded successfully!");
 }
 
@@ -89,19 +124,60 @@ async function main() {
 
   // ORM like query
   // To use orm like syntax you've to use `defineRelations` and pass the relations to db client
+
+  // 1. One-to-many & Self-reference One-to-one (one() and many())
+  console.log("\n--- 1. Users with One-to-Many & One-to-One Relations ---");
   const result = await db.query.users.findMany({
     with: {
       posts: true,
       comments: true,
-      invitedBy: true,
-      invitedUsers: true,
+      invitedBy: true, // 1-to-1 (Self reference)
+      invitedUsers: true, // 1-to-many (Self reference)
     },
-    limit: 3,
+    limit: 2,
   });
 
   console.log(
     "Relational query result sample (db.query.users):",
     JSON.stringify(result, null, 2),
+  );
+
+  // 2. Predefined Filters & OrderBy on Nested Relations
+  console.log(
+    "\n--- 2. Relational Query with Predefined Filters & Sorting ---",
+  );
+  const usersWithFilteredPosts = await db.query.users.findMany({
+    with: {
+      posts: {
+        limit: 2,
+        orderBy: (posts, { desc }) => [desc(posts.createdAt)],
+      },
+    },
+    limit: 2,
+  });
+
+  console.log(
+    "Filtered posts relation sample:",
+    JSON.stringify(usersWithFilteredPosts, null, 2),
+  );
+
+  // 3. Many-to-Many Relation Query (Products -> ProductTags)
+  console.log("\n--- 3. Many-to-Many Relation Query (via Junction table) ---");
+  const productsWithTags = await db.query.products.findMany({
+    with: {
+      category: true,
+      productTags: {
+        with: {
+          product: false, // Disambiguate / avoid cycle
+        },
+      },
+    },
+    limit: 2,
+  });
+
+  console.log(
+    "Products with Category and Tags:",
+    JSON.stringify(productsWithTags, null, 2),
   );
 
   // Fetch posts with their owner details and comments

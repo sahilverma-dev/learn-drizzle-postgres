@@ -1,6 +1,22 @@
 # 02. Drizzle ORM Relations & Relational Queries (`defineRelations`)
 
-This guide covers defining and querying table relations in Drizzle ORM, highlighting both traditional **SQL-like Joins** and the relational **RAG / Relational Query API** powered by `defineRelations`.
+This guide covers defining and querying table relations in Drizzle ORM, highlighting both traditional **SQL-like Joins** and the relational **Relational Query API (RQB)** powered by `defineRelations`.
+
+---
+
+## Direct Documentation Links
+
+- [Relations Overview](https://orm.drizzle.team/docs/relations)
+- [one()](https://orm.drizzle.team/docs/relations#one)
+- [many()](https://orm.drizzle.team/docs/relations#many)
+- [One-to-One](https://orm.drizzle.team/docs/relations#one-to-one)
+- [One-to-Many](https://orm.drizzle.team/docs/relations#one-to-many)
+- [Many-to-Many](https://orm.drizzle.team/docs/relations#many-to-many)
+- [Predefined Filters](https://orm.drizzle.team/docs/relations#predefined-filters)
+- [Relations Parts](https://orm.drizzle.team/docs/relations#relations-parts)
+- [Performance](https://orm.drizzle.team/docs/relations#performance)
+- [Foreign Keys](https://orm.drizzle.team/docs/relations#foreign-keys)
+- [Disambiguating Relations](https://orm.drizzle.team/docs/relations#disambiguating-relations)
 
 ---
 
@@ -8,7 +24,7 @@ This guide covers defining and querying table relations in Drizzle ORM, highligh
 
 In Drizzle V2+, `defineRelations` is the recommended way to declare relations between schemas. It decouples relations from schema definitions, making complex models cleaner and easier to maintain.
 
-### Example Setup (`src/db/index.ts`)
+### Central Relations Setup (`src/db/index.ts`)
 
 ```ts
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -58,6 +74,30 @@ const relations = defineRelations(schema, (r) => ({
       to: r.users.id,
     }),
   },
+
+  categories: {
+    // 1-to-many: Category has many Products
+    products: r.many.products(),
+  },
+
+  products: {
+    // Many-to-1: Product belongs to Category
+    category: r.one.categories({
+      from: r.products.categoryId,
+      to: r.categories.id,
+    }),
+
+    // 1-to-many: Product has many ProductTags (Junction table)
+    productTags: r.many.productTags(),
+  },
+
+  productTags: {
+    // Many-to-1: ProductTag belongs to Product
+    product: r.one.products({
+      from: r.productTags.productId,
+      to: r.products.id,
+    }),
+  },
 }));
 
 export const db = drizzle(process.env.DATABASE_URL!, {
@@ -67,70 +107,27 @@ export const db = drizzle(process.env.DATABASE_URL!, {
 
 ---
 
-## 2. Populating Test Data with `@faker-js/faker`
+## 2. Relation Types Breakdown
 
-You can use `@faker-js/faker` to mock users, posts, and comments.
+### A. `r.one()` (One-to-One / Many-to-One)
 
-```ts
-import { faker } from "@faker-js/faker";
-import { db } from "./db";
-import { comments, posts, users } from "./db/schema";
+`r.one()` defines a single relationship target. It requires explicit `from` (foreign key column) and `to` (referenced primary key column) configuration.
 
-export async function seedData() {
-  // 1. Insert initial Users
-  const initialUsers = await db
-    .insert(users)
-    .values(
-      Array.from({ length: 5 }).map(() => ({
-        firstName: faker.person.firstName(),
-        lastName: faker.person.lastName(),
-        email: faker.internet.email().toLowerCase(),
-        role: faker.helpers.arrayElement(["guest", "user", "admin"] as const),
-      })),
-    )
-    .returning();
+### B. `r.many()` (One-to-Many)
 
-  // 2. Insert Users invited by existing Users (Self-referencing relation)
-  const invitedUsers = await db
-    .insert(users)
-    .values(
-      Array.from({ length: 3 }).map(() => ({
-        firstName: faker.person.firstName(),
-        lastName: faker.person.lastName(),
-        email: faker.internet.email().toLowerCase(),
-        role: "user" as const,
-        invitee: faker.helpers.arrayElement(initialUsers).id,
-      })),
-    )
-    .returning();
+`r.many()` defines a target list relationship. When foreign key configurations match standard conventions, `r.many.tableName()` can infer the relation automatically.
 
-  const allUsers = [...initialUsers, ...invitedUsers];
+### C. Many-to-Many via Junction Table
 
-  // 3. Insert Posts
-  const createdPosts = await db
-    .insert(posts)
-    .values(
-      Array.from({ length: 8 }).map(() => ({
-        title: faker.lorem.sentence(),
-        ownerId: faker.helpers.arrayElement(allUsers).id,
-      })),
-    )
-    .returning();
+Many-to-many relationships are modeled by chaining `r.many()` and `r.one()` through a dedicated join/junction entity (`productTags`).
 
-  // 4. Insert Comments
-  await db.insert(comments).values(
-    Array.from({ length: 15 }).map(() => ({
-      text: faker.lorem.sentence(),
-      postId: faker.helpers.arrayElement(createdPosts).id,
-      ownerId: faker.helpers.arrayElement(allUsers).id,
-    })),
-  );
-}
-```
+### D. Disambiguating Relations & Cycles
+
+When multiple relations point between the same two tables (e.g. self-referencing `invitedBy` vs `invitedUsers`), explicitly specify `from` and `to` fields in `r.one` and `r.many` to disambiguate them.
 
 ---
 
-## 3. Querying Relations
+## 3. Querying Relations (`db.query`)
 
 ### Option A: Standard SQL-like Joins (`db.select()`)
 
@@ -156,29 +153,43 @@ const postsWithComments = await db
 
 When `defineRelations` is registered on the client instance, `db.query` unlocks nested object fetching (`with`).
 
-#### Fetching Users with Nested Posts and Comments
+#### Fetching Users with One-to-Many & One-to-One Relations
 
 ```ts
 const usersData = await db.query.users.findMany({
   with: {
     posts: true,
     comments: true,
-    invitedBy: true, // Self-reference: User who invited them
-    invitedUsers: true, // Users invited by them
+    invitedBy: true, // Self-reference 1-to-1
+    invitedUsers: true, // Self-reference 1-to-many
   },
   limit: 5,
 });
 ```
 
-#### Multi-level Nested Queries (Posts -> Comments -> Author)
+#### Predefined Filters & Sorting on Relations
 
 ```ts
-const postsWithDetails = await db.query.posts.findMany({
+const usersWithFilteredPosts = await db.query.users.findMany({
   with: {
-    owner: true,
-    comments: {
+    posts: {
+      limit: 2,
+      orderBy: (posts, { desc }) => [desc(posts.createdAt)],
+    },
+  },
+  limit: 5,
+});
+```
+
+#### Many-to-Many Queries (Products -> ProductTags)
+
+```ts
+const productsWithTags = await db.query.products.findMany({
+  with: {
+    category: true,
+    productTags: {
       with: {
-        owner: true, // Fetch owner of each comment
+        product: false, // Disambiguate to prevent cyclic queries
       },
     },
   },
@@ -188,9 +199,10 @@ const postsWithDetails = await db.query.posts.findMany({
 
 ---
 
-## Reference Docs:
+## Performance & Optimization
 
-https://orm.drizzle.team/docs/relations
+- **Single Query Generation**: Drizzle converts nested `with` clauses into optimized single SQL queries, eliminating N+1 query overhead.
+- **Selective Payloads**: Turn off unneeded nested relations (`product: false`) to avoid retrieving cyclic or redundant payloads.
 
 ---
 
