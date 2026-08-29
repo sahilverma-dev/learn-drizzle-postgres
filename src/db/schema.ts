@@ -10,8 +10,8 @@
 //   ...timestamps,
 // });
 
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
+  type AnyPgColumn,
   check,
   foreignKey,
   index,
@@ -21,6 +21,7 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
 import { gte, sql } from "drizzle-orm";
 import * as t from "drizzle-orm/pg-core";
 import { generateUniqueString, id, timestamps } from "./utils";
@@ -115,5 +116,21 @@ export const productTags = snakeCase.table(
       name: "product_tags_pk",
     }),
     index("tag_idx").on(table.tag),
+  ],
+);
+
+export const itemsEmbeddings = snakeCase.table(
+  "items_embeddings",
+  {
+    id,
+    content: t.text().notNull(),
+    embedding: t.vector({ dimensions: 3 }),
+    ...timestamps,
+  },
+  (table) => [
+    index("embedding_hnsw_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
   ],
 );
