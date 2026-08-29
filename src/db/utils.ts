@@ -1,3 +1,5 @@
+// Reference: https://orm.drizzle.team/docs/sql-schema-declaration#advanced
+
 import { integer, timestamp } from "drizzle-orm/pg-core";
 
 export const id = integer().primaryKey().generatedAlwaysAsIdentity();
