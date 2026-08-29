@@ -2,7 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { db } from "./db";
-import { usersTable } from "./db/schema";
+import { users as usersTable } from "./db/schema";
 
 export type NewUser = typeof usersTable.$inferInsert;
 export type User = typeof usersTable.$inferSelect;
@@ -21,9 +21,9 @@ export async function getUsers() {
   return await db
     .select({
       id: usersTable.id,
-      name: usersTable.name,
+      firstName: usersTable.firstName,
+      lastName: usersTable.lastName,
       email: usersTable.email,
-      age: usersTable.age,
     })
     .from(usersTable);
 }
@@ -49,7 +49,6 @@ export async function updateUser(
     .returning();
   return updatedUser ?? null;
 }
-s;
 
 // 5. Delete user
 export async function deleteUser(id: number): Promise<User> {

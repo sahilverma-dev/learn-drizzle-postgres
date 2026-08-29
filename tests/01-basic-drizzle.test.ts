@@ -7,15 +7,15 @@ describe("01 Basic Drizzle CRUD Operations", () => {
 
   it("should create / insert a new user", async () => {
     const newUser = await createUser({
-      name: "Test User",
-      age: 25,
+      firstName: "Test",
+      lastName: "User",
       email: testEmail,
     });
 
     expect(newUser).toBeDefined();
     expect(newUser.id).toBeDefined();
-    expect(newUser.name).toBe("Test User");
-    expect(newUser.age).toBe(25);
+    expect(newUser.firstName).toBe("Test");
+    expect(newUser.lastName).toBe("User");
     expect(newUser.email).toBe(testEmail);
 
     createdUserId = newUser.id;
@@ -27,7 +27,7 @@ describe("01 Basic Drizzle CRUD Operations", () => {
 
     const foundUser = users.find((u) => u.id === createdUserId);
     expect(foundUser).toBeDefined();
-    expect(foundUser?.name).toBe("Test User");
+    expect(foundUser?.firstName).toBe("Test");
   });
 
   it("should select a specific user by id", async () => {
@@ -39,12 +39,12 @@ describe("01 Basic Drizzle CRUD Operations", () => {
 
   it("should update user information", async () => {
     const updated = await updateUser(createdUserId, {
-      name: "Name updated",
+      firstName: "UpdatedName",
     });
 
     expect(updated).not.toBeNull();
     expect(updated?.id).toBe(createdUserId);
-    expect(updated?.name).toBe("Name updated");
+    expect(updated?.firstName).toBe("UpdatedName");
   });
 
   it("should delete existing user successfully", async () => {
