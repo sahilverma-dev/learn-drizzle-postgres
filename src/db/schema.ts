@@ -134,3 +134,25 @@ export const itemsEmbeddings = snakeCase.table(
     ),
   ],
 );
+
+export const documents = snakeCase.table(
+  "documents",
+  {
+    id,
+    title: t.varchar({ length: 255 }).notNull(),
+    body: t.text().notNull(),
+    // Generated tsvector column for full-text search index
+    searchVector: t.customType<{ data: string }>({
+      dataType() {
+        return "tsvector";
+      },
+    })("search_vector").generatedAlwaysAs(
+      sql`to_tsvector('english', title || ' ' || body)`,
+    ),
+    ...timestamps,
+  },
+  (table) => [
+    index("search_vector_idx").using("gin", table.searchVector),
+  ],
+);
+
